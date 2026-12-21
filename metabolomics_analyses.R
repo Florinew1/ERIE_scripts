@@ -1477,32 +1477,6 @@ p_delta <- ggplot2::ggplot(
 
 print(p_delta)
 
-# ================================================================
-# STEP 11: SOURCE DATA EXPORT
-# Tab 1: clinical_variables (as read in STEP 3)
-# Tab 2: heatmap_values (values behind the heatmap)
-# ================================================================
-
-heatmap_values <- heatmap_data_delta %>%
-  dplyr::arrange(dplyr::desc(label), outcome_label) %>%   # top-to-bottom as in the figure
-  dplyr::transmute(
-    Metabolite        = as.character(label),
-    feature_id,
-    Clinical_variable = as.character(outcome_label),
-    n,
-    Spearman_rho      = estimate,
-    P                 = p.value,
-    P_adj_BH          = p_adj
-  )
-
-writexl::write_xlsx(
-  list(
-    clinical_variables = ERIE_metadata,
-    heatmap_values     = heatmap_values
-  ),
-  SOURCE_DATA_FILE
-)
-
 # ==================================================================
 # ==================================================================
 # SELECTED CERAMIDE: CHANGE FROM BASELINE PER DIET 
