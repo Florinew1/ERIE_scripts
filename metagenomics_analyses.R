@@ -6,7 +6,6 @@
 #Library
 library(readxl)
 library(dplyr)
-library(gtsummary)
 library(ggplot2)
 library(vegan)
 
@@ -437,7 +436,6 @@ p_high
 
 library(tidyr)
 library(tibble)
-library(compositions)
 library(lme4)
 library(lmerTest)
 library(broom.mixed)
