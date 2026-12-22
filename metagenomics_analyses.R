@@ -155,7 +155,8 @@ ERIE_sg_sampledata$SampleID <- sub(
 ERIE_sg_sampledata <- ERIE_sg_sampledata %>%
   dplyr::rename(
     Subject_ID = ID,
-    Sample_ID = SampleID
+    Sample_ID  = SampleID,
+    Visit      = Timepoint   # column is called Timepoint in ERIE_sg_metadata.rds
   )
 
 # ============================================================
@@ -192,7 +193,7 @@ ERIE_sg_sampledata <- ERIE_sg_sampledata %>%
     Sample_ID  = as.character(Sample_ID),
     Subject_ID = as.character(Subject_ID),
     
-    Timepoint = factor(Timepoint, levels = c("WK0", "WK4")),
+    Visit = factor(Visit, levels = c("WK0", "WK4")),
     
     Group = factor(
       Group,
@@ -200,8 +201,8 @@ ERIE_sg_sampledata <- ERIE_sg_sampledata %>%
     ),
     
     # Display labels for figures only
-    Timepoint_label = factor(
-      Timepoint,
+    Visit_label = factor(
+      Visit,
       levels = c("WK0", "WK4"),
       labels = c("Baseline", "Post-intervention")
     )
@@ -248,7 +249,7 @@ run_within_diet <- function(diet) {
   meta <- ERIE_sg_sampledata %>%
     dplyr::filter(
       Group == diet,
-      Timepoint %in% c("WK0", "WK4"),
+      Visit %in% c("WK0", "WK4"),
       !is.na(Subject_ID),
       !is.na(Sample_ID)
     )
@@ -271,13 +272,13 @@ run_within_diet <- function(diet) {
   
   set.seed(42)
   permanova <- vegan::adonis2(
-    bray ~ Subject_ID + Timepoint,
+    bray ~ Subject_ID + Visit,
     data = meta,
     permutations = perm,
     by = "margin"
   )
   
-  time_row <- which(rownames(permanova) == "Timepoint")
+  time_row <- which(rownames(permanova) == "Visit")
   
   stat_label <- sprintf(
     "PERMANOVA\nR² = %.3f\nP = %.3g",
@@ -286,7 +287,7 @@ run_within_diet <- function(diet) {
   )
   
   # Dispersion: WK0 vs WK4
-  disp <- vegan::betadisper(bray, group = meta$Timepoint, type = "centroid")
+  disp <- vegan::betadisper(bray, group = meta$Visit, type = "centroid")
   
   set.seed(42)
   disp_test <- vegan::permutest(
@@ -344,11 +345,11 @@ make_pcoa_plot <- function(data, diet, stat_label, colours,
   
   ggplot2::ggplot(
     data,
-    ggplot2::aes(x = PCoA1, y = PCoA2, colour = Timepoint_label)
+    ggplot2::aes(x = PCoA1, y = PCoA2, colour = Visit_label)
   ) +
     ggplot2::geom_point(size = 1.2, stroke = 0.2, alpha = 0.8) +
     ggplot2::stat_ellipse(
-      ggplot2::aes(group = Timepoint_label),
+      ggplot2::aes(group = Visit_label),
       linewidth = 0.3
     ) +
     ggplot2::annotate(
@@ -429,8 +430,8 @@ p_high
 # Transformation: log10 relative abundance 
 #
 # Model, per species:
-#   transformed abundance ~ Group * Timepoint + (1 | Subject_ID)
-# Group x Timepoint interaction.
+#   transformed abundance ~ Group * Visit + (1 | Subject_ID)
+# Group x Visit interaction.
 
 #================================================================================
 
@@ -451,7 +452,7 @@ TRANSFORM <- "log10"
 metadata_group_time <- ERIE_sg_sampledata %>%
   dplyr::filter(
     !is.na(Group),
-    !is.na(Timepoint),
+    !is.na(Visit),
     !is.na(Subject_ID)
   ) %>%
   dplyr::mutate(
@@ -459,7 +460,7 @@ metadata_group_time <- ERIE_sg_sampledata %>%
       Group,
       levels = c("Low-fructose diet", "High-fructose diet")
     ),
-    Timepoint  = factor(Timepoint, levels = c("WK0", "WK4")),
+    Visit  = factor(Visit, levels = c("WK0", "WK4")),
     Subject_ID = factor(Subject_ID)
   )
 
@@ -622,7 +623,7 @@ fit_interaction_feature <- function(feature, abundance_mat, metadata) {
   
   model <- tryCatch(
     lmerTest::lmer(
-      Abundance ~ Group * Timepoint + (1 | Subject_ID),
+      Abundance ~ Group * Visit + (1 | Subject_ID),
       data = df,
       REML = TRUE
     ),
@@ -636,7 +637,7 @@ fit_interaction_feature <- function(feature, abundance_mat, metadata) {
   }
   
   result <- broom.mixed::tidy(model, effects = "fixed") %>%
-    dplyr::filter(term == "GroupHigh-fructose diet:TimepointWK4")
+    dplyr::filter(term == "GroupHigh-fructose diet:VisitWK4")
   
   if (nrow(result) == 0) {
     return(data.frame(
@@ -866,7 +867,7 @@ print(p_interaction_volcano_species)
 #================================================================================
 # Δ CORRELATIONS: INTERACTION SPECIES vs CLINICAL VARIABLES + DELTA HEATMAP
 #
-#   All species with a nominally significant Group × Time interaction
+#   All species with a nominally significant Group × Visit interaction
 #   (P < 0.05), correlated (Spearman, both diets pooled) with the change
 #   in clinical variables.
 #
@@ -950,13 +951,13 @@ log10_long <- as.data.frame(
   tibble::rownames_to_column("Sample_ID") %>%
   tidyr::pivot_longer(-Sample_ID, names_to = "Feature", values_to = "log10_abund") %>%
   dplyr::left_join(
-    metadata_group_time %>% dplyr::select(Sample_ID, Subject_ID, Timepoint),
+    metadata_group_time %>% dplyr::select(Sample_ID, Subject_ID, Visit),
     by = "Sample_ID"
   )
 
 delta_log10 <- log10_long %>%
-  dplyr::select(Feature, Subject_ID, Timepoint, log10_abund) %>%
-  tidyr::pivot_wider(names_from = Timepoint, values_from = log10_abund) %>%
+  dplyr::select(Feature, Subject_ID, Visit, log10_abund) %>%
+  tidyr::pivot_wider(names_from = Visit, values_from = log10_abund) %>%
   dplyr::filter(!is.na(WK0), !is.na(WK4)) %>%
   dplyr::transmute(
     Feature,
@@ -1272,7 +1273,7 @@ selected_species <- unique(sig_cor$Feature)
 # ==================================================================
 # STEP 2: ONE FUNCTION PER SPECIES
 #   Same model as the interaction analysis:
-#   abundance ~ Group * Timepoint + (1 | Subject_ID)
+#   abundance ~ Group * Visit + (1 | Subject_ID)
 # ==================================================================
 
 make_species_change_plot <- function(feature) {
@@ -1285,10 +1286,10 @@ make_species_change_plot <- function(feature) {
     dplyr::mutate(
       abundance  = as.numeric(group_time_model[Sample_ID, feature]),
       Group      = factor(as.character(Group), levels = GROUP_LEVELS),
-      Timepoint  = factor(as.character(Timepoint), levels = c("WK0", "WK4")),
+      Visit  = factor(as.character(Visit), levels = c("WK0", "WK4")),
       Subject_ID = factor(Subject_ID)
     ) %>%
-    dplyr::select(Subject_ID, Group, Timepoint, abundance)
+    dplyr::select(Subject_ID, Group, Visit, abundance)
   
   #-------------------------------
   # Interaction P (from the main analysis)
@@ -1299,14 +1300,14 @@ make_species_change_plot <- function(feature) {
   # LMM + within-group change (WK4 - WK0) with 95% CI and P
   #-------------------------------
   species_model <- lmerTest::lmer(
-    abundance ~ Group * Timepoint + (1 | Subject_ID),
+    abundance ~ Group * Visit + (1 | Subject_ID),
     data = species_data,
     REML = TRUE
   )
   
   within_change <- emmeans::emmeans(
     species_model,
-    ~ Timepoint | Group,
+    ~ Visit | Group,
     lmer.df = "satterthwaite"
   ) %>%
     emmeans::contrast(method = "revpairwise") %>%   # WK4 - WK0
@@ -1329,7 +1330,7 @@ make_species_change_plot <- function(feature) {
   # Change per participant
   #-------------------------------
   species_delta <- species_data %>%
-    tidyr::pivot_wider(names_from = Timepoint, values_from = abundance) %>%
+    tidyr::pivot_wider(names_from = Visit, values_from = abundance) %>%
     dplyr::filter(!is.na(WK0), !is.na(WK4)) %>%
     dplyr::mutate(delta = WK4 - WK0)
   
